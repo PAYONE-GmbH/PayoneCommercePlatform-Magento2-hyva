@@ -25,4 +25,10 @@
             </argument>
         </arguments>
     </type>
+
+    <!-- PayPal Express button of the PAYONE module in Hyvä themes (cart page) -->
+    <type name="Payone\CommercePlatform\Block\Express\Button">
+        <plugin name="payone_cp_hyva_express_button_template"
+                type="Payone\CommercePlatformHyvaCheckout\Plugin\Express\UseHyvaButtonTemplate"/>
+    </type>
 </config>

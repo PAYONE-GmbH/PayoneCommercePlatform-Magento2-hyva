@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+-->
+<!--
+    Hyvä themes only (handle hyva_default): PayPal Express button in the cart drawer (minicart)
+
+    The Luma minicart button of the PAYONE module (minicart.addons) is not rendered by Hyvä themes. The button of the
+    cart page comes from the shortcut buttons (Plugin\Express\UseHyvaButtonTemplate).
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <!-- Luma styles of the PAYONE module, the Hyvä templates use Tailwind -->
+        <remove src="Payone_CommercePlatform::css/express.css"/>
+    </head>
+    <body>
+        <referenceContainer name="cart-drawer.shortcut-buttons">
+            <block class="Payone\CommercePlatform\Block\Express\Button"
+                   name="payone_cp.hyva.express.button.minicart"
+                   template="Payone_CommercePlatformHyvaCheckout::express/button.phtml">
+                <arguments>
+                    <argument name="location" xsi:type="string">minicart</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+        <referenceContainer name="before.body.end">
+            <block name="payone_cp.hyva.express.button.js"
+                   template="Payone_CommercePlatformHyvaCheckout::express/button-js.phtml"/>
+        </referenceContainer>
+    </body>
+</page>

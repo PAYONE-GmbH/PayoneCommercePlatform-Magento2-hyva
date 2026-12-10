@@ -20,6 +20,7 @@
     <module name="Payone_CommercePlatformHyvaCheckout">
         <sequence>
             <module name="Payone_CommercePlatform"/>
+            <module name="Hyva_Theme"/>
             <module name="Hyva_Checkout"/>
         </sequence>
     </module>

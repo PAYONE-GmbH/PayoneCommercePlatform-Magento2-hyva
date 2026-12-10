@@ -1,0 +1,58 @@
+<?php
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+
+/**
+ * PayPal Express button in Hyvä themes (cart page and cart drawer) - counterpart of express/button.phtml of the
+ * PAYONE module without Knockout/RequireJS
+ *
+ * With the JavaScript SDK: PayPal buttons (Alpine component payoneCpExpressButtons, express/button-js.phtml), the
+ * link to the redirect is shown if the SDK can not be loaded. Without the SDK: only the link.
+ *
+ * @var \Payone\CommercePlatform\Block\Express\Button $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$sdkConfig = [];
+if ($block->isSdkEnabled()) {
+    $initJson = json_decode($block->getSdkInitJson(), true);
+    $sdkConfig = is_array($initJson) ? (array)reset($initJson) : [];
+}
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES;
+?>
+<div class="payone-cp-express payone-cp-express-<?= $escaper->escapeHtmlAttr($block->getLocation()) ?> w-full my-2">
+<?php if (!empty($sdkConfig)): ?>
+    <div x-data="payoneCpExpressButtons"
+         x-intersect.once="render"
+         data-config="<?= $escaper->escapeHtmlAttr(json_encode($sdkConfig, $jsonFlags)) ?>">
+        <div x-ref="error" class="hidden message error mb-2" role="alert"></div>
+        <div x-ref="buttons" class="payone-cp-express-sdk min-h-11"></div>
+        <a x-ref="fallback"
+           href="<?= $escaper->escapeUrl($block->getStartUrl()) ?>"
+           class="hidden btn w-full justify-center bg-[#ffc439] hover:bg-[#f2ba36] text-black"
+           title="<?= $escaper->escapeHtmlAttr(__('Check out with PayPal Express')) ?>">
+            <?= $escaper->escapeHtml(__('Check out with')) ?>
+            <span class="ml-1 font-bold italic"><span class="text-[#003087]">Pay</span><span class="text-[#009cde]">Pal</span></span>
+        </a>
+    </div>
+<?php else: ?>
+    <a href="<?= $escaper->escapeUrl($block->getStartUrl()) ?>"
+       class="btn w-full justify-center bg-[#ffc439] hover:bg-[#f2ba36] text-black"
+       title="<?= $escaper->escapeHtmlAttr(__('Check out with PayPal Express')) ?>">
+        <?= $escaper->escapeHtml(__('Check out with')) ?>
+        <span class="ml-1 font-bold italic"><span class="text-[#003087]">Pay</span><span class="text-[#009cde]">Pal</span></span>
+    </a>
+<?php endif; ?>
+</div>
