@@ -1,6 +1,6 @@
 # PAYONE Commerce Platform for Magento 2 – Hyvä
 
-Adapter of the [PAYONE Commerce Platform module for Magento 2](https://github.com/jlvaxe/PAYONE-Commerce-Platform-Magento2-Plugin) (`Payone_CommercePlatform`) for [Hyvä Checkout](https://www.hyva.io/hyva-checkout.html) and Hyvä themes. The PAYONE module itself contains the payment logic and the Luma frontend; this module adds the Hyvä frontend: the payment methods in Hyvä Checkout and the PayPal Express buttons in Hyvä themes.
+Adapter of the [PAYONE Commerce Platform module for Magento 2](https://github.com/PAYONE-GmbH/PAYONE-Commerce-Platform-Magento2-Plugin) (`Payone_CommercePlatform`) for [Hyvä Checkout](https://www.hyva.io/hyva-checkout.html) and Hyvä themes. The PAYONE module itself contains the payment logic and the Luma frontend; this module adds the Hyvä frontend: the payment methods in Hyvä Checkout and the PayPal Express buttons in Hyvä themes.
 
 ## Requirements
 * PAYONE Commerce Platform module for Magento 2 (`payone-gmbh/commerce-platform-magento-2`)
