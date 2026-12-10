@@ -1,0 +1,334 @@
+<?php
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä Checkout
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+
+/**
+ * Hyvä Checkout: JavaScript of the PAYONE payment methods (hyvaCheckout.payment.registerMethod, Hyvä Checkout 3.x)
+ *
+ * Counterpart of the Knockout renderers of the Luma checkout of the PAYONE module. The input goes to
+ * payone_cp_hyva/payment/data, the order is placed by Hyvä (fallback()), then Service\PlaceOrderService continues with
+ * payone_cp/onepage/redirect like in Luma. Methods without input (e.g. Wero) need no JavaScript.
+ *
+ * - Direct debit: input validated in validate() and placeOrder()
+ * - PayPal: "Place Order" = redirect to PayPal; with the JavaScript SDK also the PayPal buttons (Alpine component
+ *   payoneCpPayPalButtons), they place the order in createOrder (payone_cp_hyva/order/place, payone_cp/paypal/sdkOrder)
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout $viewModel
+ * @var \Hyva\Theme\ViewModel\HyvaCsp|null $hyvaCsp
+ */
+$viewModel = $block->getData('view_model');
+$config = $viewModel->getJsConfig();
+$config['messages'] = [
+    'error' => __('Something went wrong. Please try again or choose another payment method.'),
+    'bankCountry' => __('Please choose the bank country.'),
+    'iban' => __('The IBAN is not valid.'),
+    'accountholder' => __('Please enter a valid account holder.'),
+    'bic' => __('Please enter a valid BIC.'),
+    'paypal' => __('PayPal could not be started. Please try again or choose another payment method.'),
+];
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES;
+?>
+<script>
+    (() => {
+        'use strict';
+
+        const config = <?= /* @noEscape */ json_encode($config, $jsonFlags) ?>;
+        const DIRECT_DEBIT = 'payone_cp_directdebit';
+        const PAYPAL = 'payone_cp_paypal';
+        const NO_PAYPAL_ORDER_ID = 'payone-cp-no-paypal-order-id';
+
+        const getFormKey = () => {
+            if (window.hyva && typeof window.hyva.getFormKey === 'function') {
+                return window.hyva.getFormKey();
+            }
+            const match = document.cookie.match(/(?:^|;\s*)form_key=([^;]*)/);
+            return match ? decodeURIComponent(match[1]) : '';
+        };
+
+        /**
+         * POST to a PAYONE controller, resolves with the JSON, rejects with the error message of the server
+         */
+        const post = async (url, data = {}) => {
+            const body = new URLSearchParams();
+            body.append('form_key', getFormKey());
+            Object.entries(data).forEach(([key, value]) => {
+                if (value !== null && typeof value === 'object') {
+                    Object.entries(value).forEach(([subKey, subValue]) => {
+                        body.append(`${key}[${subKey}]`, subValue ?? '');
+                    });
+                } else {
+                    body.append(key, value ?? '');
+                }
+            });
+            const response = await fetch(url, {
+                method: 'POST',
+                body: body,
+                credentials: 'same-origin',
+                headers: {'X-Requested-With': 'XMLHttpRequest'}
+            });
+            let json = {};
+            try {
+                json = await response.json();
+            } catch (e) {
+                json = {};
+            }
+            if (!response.ok) {
+                throw new Error(json.error || config.messages.error);
+            }
+            return json;
+        };
+
+        const savePaymentData = (code, additionalData = {}) => post(config.urls.paymentData, {
+            method: code,
+            additional_data: additionalData
+        });
+
+        const showError = (code, message) => {
+            const element = document.getElementById(`${code}_error`);
+            if (element) {
+                element.textContent = message || '';
+                element.classList.toggle('hidden', !message);
+            }
+        };
+
+        // ---- Direct debit ----------------------------------------------------------------------------------------
+
+        const cleanNumber = (value) => String(value || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+
+        const getDirectDebitInput = () => {
+            const field = (name) => document.getElementById(`${DIRECT_DEBIT}_${name}`);
+            return {
+                bank_country: field('country') ? field('country').value : '',
+                accountholder: field('accountholder') ? field('accountholder').value.trim().substring(0, 50) : '',
+                iban: cleanNumber(field('iban') ? field('iban').value : ''),
+                bic: cleanNumber(field('bic') ? field('bic').value : '')
+            };
+        };
+
+        const getDirectDebitError = (input) => {
+            const methodConfig = config.methods[DIRECT_DEBIT] || {};
+            if (input.bank_country === '') {
+                return config.messages.bankCountry;
+            }
+            if (input.iban === '') {
+                return config.messages.iban;
+            }
+            if (input.accountholder === '') {
+                return config.messages.accountholder;
+            }
+            if (methodConfig.requestBic && input.bic === '') {
+                return config.messages.bic;
+            }
+            return '';
+        };
+
+        const directDebit = {
+            validate: async () => {
+                const error = getDirectDebitError(getDirectDebitInput());
+                showError(DIRECT_DEBIT, error);
+                return error === '';
+            },
+            placeOrder: async ({fallback}) => {
+                const input = getDirectDebitInput();
+                const error = getDirectDebitError(input);
+                showError(DIRECT_DEBIT, error);
+                if (error !== '') {
+                    throw new Error(error);
+                }
+                await savePaymentData(DIRECT_DEBIT, input);
+                await fallback();
+            }
+        };
+
+        // ---- PayPal ----------------------------------------------------------------------------------------------
+
+        const sdkScripts = {};
+
+        /**
+         * Loads the PayPal JavaScript SDK once per configuration (same parameters as web/js/paypal-sdk.js)
+         */
+        const loadPayPalSdk = (sdkConfig, currency) => {
+            const params = new URLSearchParams({
+                'client-id': sdkConfig.clientId,
+                'merchant-id': sdkConfig.merchantId,
+                'currency': currency,
+                'intent': sdkConfig.intent,
+                'locale': sdkConfig.locale,
+                'commit': sdkConfig.commit === false ? 'false' : 'true',
+                'vault': 'false',
+                'components': 'buttons'
+            });
+            const optionalParams = {
+                buyerCountry: 'buyer-country',
+                enableFunding: 'enable-funding',
+                disableFunding: 'disable-funding'
+            };
+            Object.entries(optionalParams).forEach(([key, param]) => {
+                if (sdkConfig[key]) {
+                    params.set(param, sdkConfig[key]);
+                }
+            });
+            const src = `https://www.paypal.com/sdk/js?${params.toString()}`;
+
+            if (!sdkScripts[src]) {
+                const namespace = `payoneCpHyvaPayPal${Object.keys(sdkScripts).length}`;
+                sdkScripts[src] = new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = src;
+                    script.async = true;
+                    script.setAttribute('data-namespace', namespace);
+                    script.onload = () => {
+                        if (window[namespace] && window[namespace].Buttons) {
+                            resolve(window[namespace]);
+                            return;
+                        }
+                        delete sdkScripts[src];
+                        reject(new Error('PayPal SDK not available'));
+                    };
+                    script.onerror = () => {
+                        delete sdkScripts[src];
+                        reject(new Error('PayPal SDK could not be loaded'));
+                    };
+                    document.head.appendChild(script);
+                });
+            }
+            return sdkScripts[src];
+        };
+
+        /**
+         * One attempt in the PayPal popup: Magento order placed, URL to continue after an error
+         */
+        const payPalAttempt = {orderPlaced: false, fallbackUrl: null, error: ''};
+
+        const completePayPalOrder = async () => {
+            if (!payPalAttempt.orderPlaced) {
+                return;
+            }
+            let response = {};
+            try {
+                response = await post(config.urls.sdkComplete);
+            } catch (e) {
+                response = {};
+            }
+            window.location.replace(response.redirectUrl || config.urls.returned);
+        };
+
+        const payPalButtonCallbacks = {
+            onClick: async (data, actions) => {
+                showError(PAYPAL, '');
+                const validation = window.hyvaCheckout && window.hyvaCheckout.validation;
+                const valid = validation && typeof validation.validate === 'function'
+                    ? await validation.validate()
+                    : true;
+                return valid ? actions.resolve() : actions.reject();
+            },
+            createOrder: async () => {
+                payPalAttempt.orderPlaced = false;
+                payPalAttempt.fallbackUrl = null;
+                payPalAttempt.error = '';
+                try {
+                    await savePaymentData(PAYPAL, {paypal_sdk: '1'});
+                    await post(config.urls.placeOrder);
+                } catch (e) {
+                    payPalAttempt.error = e.message;
+                    throw e;
+                }
+                payPalAttempt.orderPlaced = true;
+
+                let response = {};
+                try {
+                    response = await post(config.urls.sdkOrder);
+                } catch (e) {
+                    response = {};
+                }
+                if (response.orderId) {
+                    return response.orderId;
+                }
+                payPalAttempt.fallbackUrl = response.redirectUrl || config.urls.returned;
+                throw new Error(NO_PAYPAL_ORDER_ID);
+            },
+            onApprove: completePayPalOrder,
+            onCancel: completePayPalOrder,
+            onError: () => {
+                if (payPalAttempt.fallbackUrl) {
+                    window.location.replace(payPalAttempt.fallbackUrl);
+                    return;
+                }
+                if (payPalAttempt.orderPlaced) {
+                    completePayPalOrder();
+                    return;
+                }
+                showError(PAYPAL, payPalAttempt.error || config.messages.paypal);
+            }
+        };
+
+        /**
+         * Alpine component of the button container (checkout/payment/method/paypal.phtml)
+         */
+        const payoneCpPayPalButtons = () => ({
+            init() {
+                const container = this.$el;
+                const sdkConfig = config.methods[PAYPAL] || {};
+                if (!sdkConfig.sdk || container.dataset.rendered === '1') {
+                    return;
+                }
+                container.dataset.rendered = '1';
+                loadPayPalSdk(sdkConfig, config.currency)
+                    .then((paypal) => paypal.Buttons(Object.assign({
+                        style: {layout: 'vertical', color: 'gold', shape: 'rect', label: 'paypal'}
+                    }, payPalButtonCallbacks)).render(container))
+                    .catch(() => {
+                        // SDK blocked or not configured: only the redirect of "Place Order" stays
+                        container.dataset.rendered = '';
+                        container.classList.add('hidden');
+                    });
+            }
+        });
+
+        const payPal = {
+            placeOrder: async ({fallback}) => {
+                showError(PAYPAL, '');
+                // "Place Order" of Hyvä: redirect to PayPal (paypal_sdk is cleared by the controller)
+                await savePaymentData(PAYPAL);
+                await fallback();
+            }
+        };
+
+        // ---- Registration ----------------------------------------------------------------------------------------
+
+        window.addEventListener('alpine:init', () => {
+            window.Alpine.data('payoneCpPayPalButtons', payoneCpPayPalButtons);
+        }, {once: true});
+
+        const methods = {
+            [DIRECT_DEBIT]: directDebit,
+            [PAYPAL]: payPal
+        };
+
+        hyvaCheckout.api.after(() => {
+            Object.entries(methods).forEach(([code, method]) => {
+                if (!hyvaCheckout.payment.getByCode(code)) {
+                    hyvaCheckout.payment.registerMethod({code: code, method: method});
+                }
+            });
+        });
+    })();
+</script>
+<?php if (isset($hyvaCsp)) {
+    $hyvaCsp->registerInlineScript();
+} ?>

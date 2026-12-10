@@ -1,0 +1,45 @@
+<?php
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä Checkout
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+
+/**
+ * Hyvä Checkout: renderer of PAYONE PayPal
+ *
+ * With the JavaScript SDK the PayPal buttons are rendered into the container (Alpine component payoneCpPayPalButtons
+ * of checkout/page/js/payment-methods.phtml), the "Place Order" button of Hyvä continues with the redirect to
+ * PayPal. If the SDK can not be loaded the container is hidden, the redirect stays.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout $viewModel
+ */
+$viewModel = $block->getData('view_model');
+$code = (string)$block->getData('method_code');
+$config = $viewModel->getMethodConfig($code);
+$instructions = $viewModel->getInstructions($code);
+?>
+<div class="payone-cp-paypal space-y-3">
+    <div id="<?= $escaper->escapeHtmlAttr($code) ?>_error" class="hidden message error" role="alert"></div>
+    <?php if ($instructions !== ''): ?>
+        <p class="payone-cp-instructions text-sm"><?= /* @noEscape - escaped by the view model */ $instructions ?></p>
+    <?php endif; ?>
+    <?php if (!empty($config['sdk'])): ?>
+        <div id="<?= $escaper->escapeHtmlAttr($code) ?>_sdk_buttons"
+             class="payone-cp-paypal-sdk-buttons max-w-md"
+             x-data="payoneCpPayPalButtons"
+             wire:ignore></div>
+    <?php endif; ?>
+</div>

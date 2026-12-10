@@ -1,0 +1,214 @@
+<?php
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+
+/**
+ * Hyvä themes: Alpine component payoneCpExpressButtons of the PayPal Express buttons (express/button.phtml)
+ *
+ * Same flow as web/js/express-button.js of the PAYONE module:
+ * - createOrder: payment intent with javaScriptSdkFlow (payone_cp/express/sdkStart) -> PayPal order id
+ * - onShippingAddressChange: shipping costs for the delivery country (payone_cp/express/sdkShippingChange)
+ * - onApprove: payone_cp/express/returned?approved=1 (addresses from PAYONE GetPaymentIntent, review page)
+ * - SDK not available: the link to the redirect (payone_cp/express/start), never after the approval
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Hyva\Theme\ViewModel\HyvaCsp|null $hyvaCsp
+ */
+$messages = [
+    'error' => __('PayPal Express could not be started. Please try again or choose another payment method.'),
+];
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES;
+?>
+<script>
+    (() => {
+        'use strict';
+
+        const messages = <?= /* @noEscape */ json_encode($messages, $jsonFlags) ?>;
+        const sdkScripts = {};
+
+        const getFormKey = () => {
+            if (window.hyva && typeof window.hyva.getFormKey === 'function') {
+                return window.hyva.getFormKey();
+            }
+            const match = document.cookie.match(/(?:^|;\s*)form_key=([^;]*)/);
+            return match ? decodeURIComponent(match[1]) : '';
+        };
+
+        const post = async (url) => {
+            const body = new URLSearchParams();
+            body.append('form_key', getFormKey());
+            const response = await fetch(url, {
+                method: 'POST',
+                body: body,
+                credentials: 'same-origin',
+                headers: {'X-Requested-With': 'XMLHttpRequest'}
+            });
+            let json = {};
+            try {
+                json = await response.json();
+            } catch (e) {
+                json = {};
+            }
+            if (!response.ok) {
+                throw new Error(json.error || messages.error);
+            }
+            return json;
+        };
+
+        /**
+         * Loads the PayPal JavaScript SDK once per configuration (parameters as web/js/paypal-sdk.js)
+         */
+        const loadPayPalSdk = (sdkConfig, currency) => {
+            const params = new URLSearchParams({
+                'client-id': sdkConfig.clientId,
+                'merchant-id': sdkConfig.merchantId,
+                'currency': currency,
+                'intent': sdkConfig.intent,
+                'locale': sdkConfig.locale,
+                'commit': sdkConfig.commit === false ? 'false' : 'true',
+                'vault': 'false',
+                'components': 'buttons'
+            });
+            const optionalParams = {
+                buyerCountry: 'buyer-country',
+                enableFunding: 'enable-funding',
+                disableFunding: 'disable-funding'
+            };
+            Object.entries(optionalParams).forEach(([key, param]) => {
+                if (sdkConfig[key]) {
+                    params.set(param, sdkConfig[key]);
+                }
+            });
+            const src = `https://www.paypal.com/sdk/js?${params.toString()}`;
+
+            if (!sdkScripts[src]) {
+                const namespace = `payoneCpHyvaExpress${Object.keys(sdkScripts).length}`;
+                sdkScripts[src] = new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = src;
+                    script.async = true;
+                    script.setAttribute('data-namespace', namespace);
+                    script.onload = () => {
+                        if (window[namespace] && window[namespace].Buttons) {
+                            resolve(window[namespace]);
+                            return;
+                        }
+                        delete sdkScripts[src];
+                        reject(new Error('PayPal SDK not available'));
+                    };
+                    script.onerror = () => {
+                        delete sdkScripts[src];
+                        reject(new Error('PayPal SDK could not be loaded'));
+                    };
+                    document.head.appendChild(script);
+                });
+            }
+            return sdkScripts[src];
+        };
+
+        const payoneCpExpressButtons = () => ({
+            approved: false,
+            rendering: false,
+
+            showError(message) {
+                this.$refs.error.textContent = message || messages.error;
+                this.$refs.error.classList.remove('hidden');
+            },
+
+            hideError() {
+                this.$refs.error.classList.add('hidden');
+            },
+
+            /**
+             * Link to the redirect instead of the buttons - only if the SDK can not be used, never after the approval
+             */
+            showFallback() {
+                if (this.approved) {
+                    return;
+                }
+                this.$refs.buttons.classList.add('hidden');
+                this.$refs.fallback.classList.remove('hidden');
+            },
+
+            async createOrder() {
+                this.hideError();
+                try {
+                    const response = await post(this.config.sdkStartUrl);
+                    if (response.orderId) {
+                        return response.orderId;
+                    }
+                    throw new Error(messages.error);
+                } catch (e) {
+                    this.showError(e.message);
+                    throw e;
+                }
+            },
+
+            async shippingAddressChange(data, actions) {
+                try {
+                    await post(this.config.sdkShippingChangeUrl);
+                } catch (e) {
+                    await actions.reject(data && data.errors ? data.errors.COUNTRY_ERROR : undefined);
+                }
+            },
+
+            forward(data) {
+                const url = new URL(this.config.returnedUrl, window.location.href);
+                this.approved = true;
+                url.searchParams.set('approved', '1');
+                if (data && data.orderID) {
+                    url.searchParams.set('token', data.orderID);
+                }
+                if (data && data.payerID) {
+                    url.searchParams.set('PayerID', data.payerID);
+                }
+                window.location.assign(url.toString());
+            },
+
+            /**
+             * Renders the PayPal buttons once the container is visible (cart drawer opened, cart page)
+             */
+            render() {
+                const container = this.$refs.buttons;
+                if (this.rendering || container.childElementCount > 0) {
+                    return;
+                }
+                this.rendering = true;
+                this.config = JSON.parse(this.$el.dataset.config || '{}');
+
+                loadPayPalSdk(this.config.sdk || {}, this.config.currency)
+                    .then((paypal) => paypal.Buttons({
+                        // label checkout: the payment is completed on the review page of the shop (commit=false)
+                        style: {layout: 'vertical', color: 'gold', shape: 'rect', label: 'checkout'},
+                        createOrder: () => this.createOrder(),
+                        onShippingAddressChange: (data, actions) => this.shippingAddressChange(data, actions),
+                        onApprove: (data) => this.forward(data),
+                        // no redirect to PayPal: the error is shown at the buttons
+                        onError: () => this.showError()
+                    }).render(container))
+                    .catch(() => this.showFallback());
+            }
+        });
+
+        window.addEventListener('alpine:init', () => {
+            window.Alpine.data('payoneCpExpressButtons', payoneCpExpressButtons);
+        }, {once: true});
+    })();
+</script>
+<?php if (isset($hyvaCsp)) {
+    $hyvaCsp->registerInlineScript();
+} ?>

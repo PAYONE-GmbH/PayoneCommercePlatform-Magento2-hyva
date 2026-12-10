@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä Checkout
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+-->
+<!--
+    Hyvä Checkout: renderers of the PAYONE payment methods (alias = payment method code)
+
+    Order placement: Service\PlaceOrderService (etc/frontend/di.xml)
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- message of a payment cancelled at the payment provider (payone_cp/onepage/returned) -->
+        <referenceContainer name="checkout.payment.methods.before">
+            <block name="payone_cp.hyva.checkout.payment.error"
+                   template="Payone_CommercePlatformHyvaCheckout::checkout/payment/error-message.phtml">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+        <referenceBlock name="checkout.payment.methods">
+            <block name="checkout.payment.method.payone_cp_wero" as="payone_cp_wero"
+                   template="Payone_CommercePlatformHyvaCheckout::checkout/payment/method/instructions.phtml">
+                <arguments>
+                    <argument name="method_code" xsi:type="string">payone_cp_wero</argument>
+                    <argument name="view_model" xsi:type="object">Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout</argument>
+                </arguments>
+            </block>
+            <block name="checkout.payment.method.payone_cp_directdebit" as="payone_cp_directdebit"
+                   template="Payone_CommercePlatformHyvaCheckout::checkout/payment/method/directdebit.phtml">
+                <arguments>
+                    <argument name="method_code" xsi:type="string">payone_cp_directdebit</argument>
+                    <argument name="view_model" xsi:type="object">Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout</argument>
+                </arguments>
+            </block>
+            <block name="checkout.payment.method.payone_cp_paypal" as="payone_cp_paypal"
+                   template="Payone_CommercePlatformHyvaCheckout::checkout/payment/method/paypal.phtml">
+                <arguments>
+                    <argument name="method_code" xsi:type="string">payone_cp_paypal</argument>
+                    <argument name="view_model" xsi:type="object">Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout</argument>
+                </arguments>
+            </block>
+        </referenceBlock>
+    </body>
+</page>

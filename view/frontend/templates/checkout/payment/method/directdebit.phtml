@@ -1,0 +1,78 @@
+<?php
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä Checkout
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+
+/**
+ * Hyvä Checkout: renderer of PAYONE direct debit (SEPA) - bank country, account holder, IBAN, BIC (if requested)
+ *
+ * The input is read and validated by the JavaScript of the method (checkout/page/js/payment-methods.phtml) and
+ * posted to payone_cp_hyva/payment/data before the order is placed. wire:ignore keeps the input when Hyvä updates the
+ * payment method list.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout $viewModel
+ */
+$viewModel = $block->getData('view_model');
+$code = (string)$block->getData('method_code');
+$config = $viewModel->getMethodConfig($code);
+$countries = $config['sepaCountries'] ?? [];
+$instructions = $viewModel->getInstructions($code);
+?>
+<div class="payone-cp-directdebit space-y-3" wire:ignore>
+    <div id="<?= $escaper->escapeHtmlAttr($code) ?>_error" class="hidden message error" role="alert"></div>
+    <div class="field">
+        <label for="<?= $escaper->escapeHtmlAttr($code) ?>_country" class="label">
+            <span><?= $escaper->escapeHtml(__('Bank country')) ?></span>
+        </label>
+        <select id="<?= $escaper->escapeHtmlAttr($code) ?>_country" class="form-select w-full">
+            <option value=""><?= $escaper->escapeHtml(__('--Please Select--')) ?></option>
+            <?php foreach ($countries as $country): ?>
+                <option value="<?= $escaper->escapeHtmlAttr($country['id'] ?? '') ?>"
+                    <?= count($countries) === 1 ? 'selected' : '' ?>>
+                    <?= $escaper->escapeHtml($country['title'] ?? '') ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <div class="field required">
+        <label for="<?= $escaper->escapeHtmlAttr($code) ?>_accountholder" class="label">
+            <span><?= $escaper->escapeHtml(__('Account holder')) ?></span>
+        </label>
+        <input type="text" id="<?= $escaper->escapeHtmlAttr($code) ?>_accountholder" class="form-input w-full"
+               maxlength="50" autocomplete="off"
+               value="<?= $escaper->escapeHtmlAttr($viewModel->getDefaultAccountHolder()) ?>">
+    </div>
+    <div class="field required">
+        <label for="<?= $escaper->escapeHtmlAttr($code) ?>_iban" class="label">
+            <span><?= $escaper->escapeHtml(__('IBAN')) ?></span>
+        </label>
+        <input type="text" id="<?= $escaper->escapeHtmlAttr($code) ?>_iban" class="form-input w-full"
+               autocomplete="off">
+    </div>
+    <?php if (!empty($config['requestBic'])): ?>
+        <div class="field required">
+            <label for="<?= $escaper->escapeHtmlAttr($code) ?>_bic" class="label">
+                <span><?= $escaper->escapeHtml(__('BIC')) ?></span>
+            </label>
+            <input type="text" id="<?= $escaper->escapeHtmlAttr($code) ?>_bic" class="form-input w-full"
+                   autocomplete="off">
+        </div>
+    <?php endif; ?>
+    <?php if ($instructions !== ''): ?>
+        <p class="payone-cp-instructions text-sm"><?= /* @noEscape - escaped by the view model */ $instructions ?></p>
+    <?php endif; ?>
+</div>

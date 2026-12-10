@@ -1,0 +1,32 @@
+<?php
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä Checkout
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+
+/**
+ * Hyvä Checkout: message of a payment that was cancelled or failed at the payment provider (shown once)
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout $viewModel
+ */
+$viewModel = $block->getData('view_model');
+$message = $viewModel->getCheckoutErrorMessage();
+?>
+<?php if ($message !== ''): ?>
+    <div class="payone-cp-checkout-error message error mb-4" role="alert">
+        <span><?= $escaper->escapeHtml($message) ?></span>
+    </div>
+<?php endif; ?>

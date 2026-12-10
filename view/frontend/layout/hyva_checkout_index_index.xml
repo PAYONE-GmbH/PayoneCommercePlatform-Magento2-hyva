@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * PAYONE Commerce Platform Magento 2 Connector - Hyvä Checkout
+ *
+ * Copyright (c) 2026 PAYONE GmbH
+ *
+ * This source file is subject to the MIT License that is bundled
+ * with this package in the file LICENSE.
+ *
+ * @category  Payone
+ * @package   Payone_CommercePlatform_Magento2_Plugin
+ * @author    FATCHIP GmbH <support@fatchip.de>
+ * @copyright 2026 PAYONE GmbH
+ * @license   https://opensource.org/licenses/MIT MIT License
+ * @link      https://www.payone.de
+ */
+-->
+<!--
+    Hyvä Checkout: JavaScript of the PAYONE payment methods (hyvaCheckout.payment.registerMethod)
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="hyva.checkout.api-v1.payment-methods">
+            <block name="payone_cp.hyva.checkout.payment-methods"
+                   template="Payone_CommercePlatformHyvaCheckout::checkout/page/js/payment-methods.phtml">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">Payone\CommercePlatformHyvaCheckout\ViewModel\Checkout</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>
